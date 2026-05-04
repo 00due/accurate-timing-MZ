@@ -483,6 +483,94 @@
  * @dir audio/
  * @default
  * @parent audioToUse
+ * 
+ * 
+ * @command playAudio
+ * @text Audio: play audio
+ * @desc Plays a sound on an audio cue. Can be used for dynamic music or sound effects that sync with the music.
+ * 
+ * @arg audioFile
+ * @text Audio File
+ * @desc The audio to be played
+ * @type file
+ * @dir audio/
+ * 
+ * @arg volume
+ * @text Volume
+ * @desc Volume of the audio to play. 0-100.
+ * @type number
+ * @min 0
+ * @max 100
+ * @default 90
+ * @parent audioFile
+ * 
+ * @arg pitch
+ * @text Pitch
+ * @desc Pitch of the audio to play. 50-150, where 100 is normal pitch.
+ * @type number
+ * @min 50
+ * @max 150
+ * @default 100
+ * @parent audioFile
+ * 
+ * @arg pan
+ * @text Pan
+ * @desc Pan of the audio to play. -100 (left) to 100 (right), where 0 is normal.
+ * @type number
+ * @min -100
+ * @max 100
+ * @default 0
+ * @parent audioFile
+ * 
+ * @arg timestamp
+ * @text Audio timestamp
+ * @desc Audio timestamp to trigger the switch change. Format is in seconds. 0 is end of audio.
+ * @type number
+ * @decimals 3
+ * @default 0.000
+ * 
+ * @arg exactTime
+ * @text Exact Time
+ * @desc Only turn switch at exact timestamp. Otherwise will turn if timestamp has passed.
+ * @type boolean
+ * @default false
+ * @parent timestamp
+ * 
+ * @arg onlyOnce
+ * @text Only Once
+ * @desc Only trigger switch change once, even if the audio loops. Can't be disabled if exact time is not used.
+ * @type boolean
+ * @default true
+ * @parent exactTime
+ * 
+ * @arg audioToUse
+ * @text Audio to use
+ * @desc Choose whether to use current audio or a custom selected one for timing the switch change.
+ * @type select
+ * @option Current Audio
+ * @value current
+ * @option Custom Audio File
+ * @value custom
+ * @default current
+ * 
+ * @arg currentAudioType
+ * @text Current Audio Type
+ * @desc The type of current audio to use for timing. Ignored if using custom audio file.
+ * @type select
+ * @option BGM
+ * @value bgm
+ * @option BGS
+ * @value bgs
+ * @default bgm
+ * @parent audioToUse
+ * 
+ * @arg customAudio
+ * @text Custom Audio File
+ * @desc Use a custom audio file instead. Does not support SE / ME. Ignored if using current audio for timing.
+ * @type file
+ * @dir audio/
+ * @default
+ * @parent audioToUse
  */
 var ODUE = ODUE || {};
 (() => {
@@ -596,6 +684,37 @@ var ODUE = ODUE || {};
             onlyOnce: onlyOnce || !exactTime,
             createdAt: performance.now(),
             cueType: "battlebackEffects"
+        });
+    });
+
+    PluginManager.registerCommand("ODUE_Timing", "playAudio", function(args) {
+        const audioFile = args.audioFile;
+        const timestamp = parseFloat(args.timestamp) || 0;
+        const exactTime = args.exactTime === "true";
+        const onlyOnce = args.onlyOnce === "true";
+        const useCurrentAudio = (args.audioToUse === "current");
+        const customAudioFile = useCurrentAudio ? null : args.customAudio || null;
+        let audioType = args.currentAudioType || "bgm";
+
+        if (!useCurrentAudio) {
+            if (!customAudioFile) {
+                console.warn("No custom audio file specified for playAudio command. Command will be ignored.");
+                return;
+            }
+
+            audioType = customAudioFile.split('/')[0];
+        }
+
+        if (!$gameTemp._audioCues) $gameTemp._audioCues = [];
+        $gameTemp._audioCues.push({
+            audioType: audioType,
+            customAudioFile: customAudioFile,
+            playAudioFile: audioFile,
+            timestamp: timestamp,
+            exactTime: exactTime,
+            onlyOnce: onlyOnce || !exactTime,
+            createdAt: performance.now(),
+            cueType: "playAudio"
         });
     });
 
@@ -758,6 +877,29 @@ var ODUE = ODUE || {};
                                 maximumBrightness: cue.bbgArgs.hueMaxBright || "1.00",
                                 brightnessSpeed: cue.bbgArgs.hueBrightSpeed || "0"
                             });
+                        }
+                        break;
+
+                    case "playAudio":
+                        const audioParams = {
+                            name: cue.playAudioFile.split('/')[1],
+                            pan: cue.pan || 0,
+                            pitch: cue.pitch || 100,
+                            volume: cue.volume || 90
+                        };
+                        switch (cue.playAudioFile.split('/')[0]) {
+                            case "bgm":
+                                AudioManager.playBgm(audioParams);
+                                break;
+                            case "bgs":
+                                AudioManager.playBgs(audioParams);
+                                break;
+                            case "se":
+                                AudioManager.playSe(audioParams);
+                                break;
+                            case "me":
+                                AudioManager.playMe(audioParams);
+                                break;
                         }
                         break;
                 }
